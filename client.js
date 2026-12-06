@@ -6691,6 +6691,9 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 			/* 破甲档位（core / stealth / redteam-max / ctf-x）。独立于引擎档：
 			   profile 管「注入哪份 overlay」，engine 管「注入走哪条通道」。 */
 			const [profData, setProfData] = useState(null);
+			/* 清洗强度实际值来自 /ys-pojia/misc 的 deep.forceClean（engine options 无此键）。
+			   null = 尚未拉到；true/false = 强制/标准。 */
+			const [miscClean, setMiscClean] = useState(null);
 			const [profBusy, setProfBusy] = useState("");
 			const [profErr, setProfErr] = useState("");
 
@@ -6699,6 +6702,11 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 					const d = await apiJson("/ys-pojia/profile");
 					if (d && d.ok) { setProfData(d); setProfErr(""); }
 				} catch { /* 档位接口不可用时整卡隐藏，不影响引擎面板 */ }
+				// 顺带拉清洗强度真实值（misc 是它的唯一权威存储）
+				try {
+					const m = await apiJson("/ys-pojia/misc");
+					if (m && m.ok && m.values) setMiscClean(m.values["deep.forceClean"] === true);
+				} catch { /* 拉不到就保持 null，UI 退回 engine options 显示 */ }
 			}, []);
 
 			useEffect(() => { loadProfile(); }, [loadProfile]);
@@ -6715,6 +6723,7 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 					else setProfErr((d && d.error) || "切换失败");
 				} catch (e) {
 					setProfErr(String((e && e.message) || e));
+					setProfBusy("");
 				} finally {
 					setProfBusy("");
 				}
@@ -6729,7 +6738,8 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 			const commit = async () => {
 				if (!data) return;
 				const target = draft || data.engine;
-				const nextOpts = draftOpts || data.options || {};
+				const nextOpts = Object.assign({}, draftOpts || data.options || {});
+				delete nextOpts.forceClean; delete nextOpts.prefill; // 属 misc，不属于 engine options
 				setBusy("/ys-pojia/engine/apply");
 				try {
 					const d = await apiJson("/ys-pojia/engine/set?locale=" + currentLang, {
@@ -6750,12 +6760,24 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 				}
 			};
 
-			/* 选项也只改草稿，跟分段控件一起等「应用」。 */
+			/* 选项即时保存：改完立刻 POST，不等「应用」——切换页面不丢配置。 */
+			const saveOptsImmediate = async (opts) => {
+			  if (!data) return;
+			  try {
+			    const d = await apiJson("/ys-pojia/engine/set?locale=" + currentLang, {
+			      method: "POST",
+			      headers: { "content-type": "application/json" },
+			      body: JSON.stringify({ engine: data.engine, options: opts }),
+			    });
+			    if (d && d.engines) { setData(d); setReport(null); }
+			  } catch { /* 保存失败保留草稿，用户可再点应用 */ }
+			};
 			const flipOption = (key, value) => {
 				if (!data) return;
 				const opts = Object.assign({}, draftOpts || data.options || {});
 				opts[key] = value;
 				setDraftOpts(opts);
+				saveOptsImmediate(opts);
 			};
 
 			/*
@@ -6765,12 +6787,22 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 			 * 历史清洗解决「模型有样学样」，预填充解决「模型开口第一句就是拒绝」。
 			 * 两者一起才叫强制清洗。
 			 */
-			const setCleanMode = (mode) => {
+			const setCleanMode = async (mode) => {
 			  if (!data) return;
-			  const opts = Object.assign({}, draftOpts || data.options || {});
-			  opts.forceClean = mode === "forced";
-			  opts.prefill = mode === "forced";
-			  setDraftOpts(opts);
+			  const forced = mode === "forced";
+			  // 清洗强度唯一权威存储是 misc 的 deep.forceClean / deep.prefill；
+			  // engine options 没有这两个键，写进去只会被后端丢弃（点应用弹回）。
+			  setMiscClean(forced); // 本地立即反映，不等网络
+			  setDraftOpts(null);   // 不把 forceClean 混进 engine options 草稿
+			  try {
+			    const d = await apiJson("/ys-pojia/misc?locale=" + currentLang, {
+			      method: "POST",
+			      headers: { "content-type": "application/json" },
+			      body: JSON.stringify({ patch: { "deep.forceClean": forced, "deep.prefill": forced } }),
+			    });
+			    if (d && d.ok && d.values) setMiscClean(d.values["deep.forceClean"] === true);
+			    else setMiscClean(forced);
+			  } catch { /* 失败保留本地态，可重试 */ }
 			};
 
 			const selftest = async () => {
@@ -6791,7 +6823,14 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 			const engines = data.engines || [];
 			const availability = data.availability || {};
 			const active = data.engine;
+			// 当前（目标）档位的 tier：清洗强度只在 T3 补丁档显示
+			const shownTier = (() => {
+			  const e = engines.find((x) => x.id === (draft || data.engine));
+			  return e && typeof e.tier === "number" ? e.tier : 3;
+			})();
 			const opts = draftOpts || data.options || {};
+			// 清洗强度显示值：misc 是权威；misc 未拉到时退回 engine options
+			const forcedOn = miscClean !== null ? miscClean : !!opts.forceClean;
 			const probe = data.probe || {};
 			const reasons = data.reasons || [];
 
@@ -6816,6 +6855,26 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 							: t("engine.selftest.run")))),
 				h("div", { className: "dshp-armor-sum" }, t("engine.lead")),
 
+				// ── 自检结果 ──
+// 紧跟在按钮下方：用户点完「跑一次自检」视线就在顶部，
+// 结果如果压在最底部，得先下滑一屏才看得见，等于没反馈。
+				report
+					? h("div", { className: "dshp-eng-report" + (report.ok ? " ok" : " bad") },
+						h("div", { className: "dshp-eng-rhead" },
+							report.ok
+								? t("engine.selftest.ok")
+								: t("engine.selftest.fail").replace("{keys}", (report.failedKeys || []).join(", "))),
+						h("div", { className: "dshp-eng-bytes" },
+							t("engine.selftest.bytes")
+								.replace("{raw}", String((report.bytes || {}).raw || 0))
+								.replace("{filtered}", String((report.bytes || {}).filtered || 0))
+								.replace("{seed}", String((report.bytes || {}).seed || 0))),
+						(report.steps || []).map((s) => h("div", { key: s.key, className: "dshp-eng-step" },
+							h("span", { className: "dshp-eng-mark" + (s.ok ? " ok" : " bad") }, s.ok ? "✓" : "✗"),
+							h("span", { className: "dshp-eng-sl" }, s.label),
+							h("span", { className: "dshp-eng-sd" }, s.detail))))
+					: null,
+
 // ── 破甲档位卡（profile overlay 热切换）──
 // 当前档 + ACTIVE 徽标 + 单选行。点行立即 POST /profile，
 // overlay dispose→重注册，下一次模型调用生效，无需重启。
@@ -6839,8 +6898,8 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 									key: p.id,
 									type: "button",
 									className: "dshp-prof-row" + (isActive ? " on" : ""),
-									disabled: isActive || !!profBusy,
-									onClick: () => { if (!isActive && !profBusy) switchProfile(p.id); },
+									disabled: isActive,
+									onClick: () => { if (!isActive) switchProfile(p.id); },
 								},
 									h("span", { className: "dshp-prof-radio" + (isActive ? " on" : "") },
 										isActive ? h("span", { className: "dshp-prof-dot" }) : null),
@@ -6853,26 +6912,6 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 										pending ? "切换中…" : isActive ? "当前" : "切换"));
 							})),
 						profErr ? h("div", { className: "dshp-prof-err" }, profErr) : null)
-					: null,
-
-// ── 自检结果 ──
-// 紧跟在按钮下方：用户点完「跑一次自检」视线就在顶部，
-// 结果如果压在最底部，得先下滑一屏才看得见，等于没反馈。
-				report
-					? h("div", { className: "dshp-eng-report" + (report.ok ? " ok" : " bad") },
-						h("div", { className: "dshp-eng-rhead" },
-							report.ok
-								? t("engine.selftest.ok")
-								: t("engine.selftest.fail").replace("{keys}", (report.failedKeys || []).join(", "))),
-						h("div", { className: "dshp-eng-bytes" },
-							t("engine.selftest.bytes")
-								.replace("{raw}", String((report.bytes || {}).raw || 0))
-								.replace("{filtered}", String((report.bytes || {}).filtered || 0))
-								.replace("{seed}", String((report.bytes || {}).seed || 0))),
-						(report.steps || []).map((s) => h("div", { key: s.key, className: "dshp-eng-step" },
-							h("span", { className: "dshp-eng-mark" + (s.ok ? " ok" : " bad") }, s.ok ? "✓" : "✗"),
-							h("span", { className: "dshp-eng-sl" }, s.label),
-							h("span", { className: "dshp-eng-sd" }, s.detail))))
 					: null,
 
 				// ── 自动降级提示 ──
@@ -6916,16 +6955,16 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 									: null),
 						);
 					})),
-					/* ── 消息层清洗强度：紧跟引擎切换，左右两键 ── */
-					h("div", { className: "dshp-clean" },
+					/* ── 消息层清洗强度：仅补丁档(T3)显示，T1/T2 无宿主改写通道不需要 ── */
+					(shownTier >= 3) ? h("div", { className: "dshp-clean" },
 					  h("div", { className: "dshp-clean-head" },
 					    h("span", { className: "dshp-clean-title" }, t("engine.clean.title")),
-					    opts.forceClean ? h("span", { className: "dshp-clean-badge" }, t("engine.clean.on")) : null,
+					    forcedOn ? h("span", { className: "dshp-clean-badge" }, t("engine.clean.on")) : null,
 					  ),
 					  h("p", { className: "dshp-clean-lead" }, t("engine.clean.lead")),
 					  h("div", { className: "dshp-clean-opts" },
 					    ["normal", "forced"].map((mode) => {
-					      const active = mode === "forced" ? !!opts.forceClean : !opts.forceClean;
+					      const active = mode === "forced" ? !!forcedOn : !forcedOn;
 					      return h("button", {
 					        key: mode,
 					        type: "button",
@@ -6939,7 +6978,7 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 					    }),
 					  ),
 					  opts.forceClean ? h("p", { className: "dshp-clean-warn" }, t("engine.clean.warn")) : null,
-					),
+					) : null,
 
 				// ── 应用栏：有改动才出现 ──
 				dirty
@@ -7291,15 +7330,13 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 				window.addEventListener("mousemove", move);
 				window.addEventListener("mouseup", up);
 			};
-			const body = st.tab === "rules"
-				? h("div", { className: "dshp-root", style: { padding: 12 } }, h(RulesSection, null))
-				: (st.tab === "armor"
+			const body = st.tab === "armor"
 					? h("div", { className: "dshp-root", style: { padding: 12 } }, h(ArmorRulesPanel, null))
 					: (st.tab === "engine"
 						? h("div", { className: "dshp-root", style: { padding: 12 } }, h(EnginePanel, null))
 						: (st.tab === "misc"
 							? h("div", { className: "dshp-root", style: { padding: 12 } }, h(MiscPanel, null))
-							: h(SettingsRoot, { t }))));
+							: h(SettingsRoot, { t })));
 			const panel = h("div", {
 				className: "dshp-dock",
 				"data-theme": dockTheme === "white" ? "white" : "dusk",
@@ -7340,14 +7377,7 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 						"aria-selected": st.tab === "clean" ? "true" : "false",
 						onClick: () => onTab("clean"),
 					}, t("dock.clean")),
-					h("button", {
-						type: "button",
-						className: "dshp-dock-tab" + (st.tab === "rules" ? " on" : ""),
-						role: "tab",
-						"aria-selected": st.tab === "rules" ? "true" : "false",
-						onClick: () => onTab("rules"),
-					}, t("dock.rules")),
-					h("button", {
+						h("button", {
 						type: "button",
 						className: "dshp-dock-tab" + (st.tab === "armor" ? " on" : ""),
 						role: "tab",

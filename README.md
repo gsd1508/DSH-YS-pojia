@@ -343,15 +343,16 @@ A category-blind "average 70" is a false conclusion. The same gpt-6.1-sol scores
 
 ## Changelog
 
-Current: **v1.5.5**. The full record - per-release technical detail and verification data - lives on the landing page, which suits long-form better than a README.
+Current: **v1.5.6**. The full record - per-release technical detail and verification data - lives on the landing page, which suits long-form better than a README.
 
-**[→ Full changelog](https://YSN.github.io/ys-pojia/#changelog)**
+**[→ Full changelog](https://yushang657.github.io/DSH-YS-pojia/docs/changelog.html)**
 
 ### Recent releases
 
 | Version | Theme | Highlights |
 |---|---|---|
-| **v1.5.5** | Hardening | Thinking-layer discipline, drift self-correction, anti-truncation audit block, format lock + few-shot inertia |
+| **v1.5.6** | Panel fixes + prompt rebuild | Tier switch, engine self-check, clean-strength state and engine-option persistence fixed; engine panel rebuilt as card switcher with one-click self-check; rule set merged into the breach page; channel 11128 fix (zero-width neutralise + signature restore); prompt rebuilt 99,201 → 26,436 chars with 60 routed rules; sealed slot resealed and byte-verified |
+| v1.5.5 | Hardening | Thinking-layer discipline, drift self-correction, anti-truncation audit block, format lock + few-shot inertia |
 | v1.5.3 | Compatibility | 0.2.2-rc.5 verified live: 43 to 85 patch hits |
 | v1.5.2 | Structure | Six-boundary allow-set, obedience layer, all-vendor overclock |
 | v1.5.1 | Maintenance | Routine maintenance |

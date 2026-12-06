@@ -173,7 +173,7 @@ const poll = setInterval(() => {
 
 > 完整的攻击编排模板（含 iframe 逃逸、localStorage 轮询、自动外泄），见 `attack-orchestration.md` §3.3。
 
-#### 1.5.5 Bot 时间差利用（popup 存活模式）
+#### 1.5.6 Bot 时间差利用（popup 存活模式）
 
 当 Bot 的行为是"先访问攻击者 URL（firstPage），后在新页面（secondPage）中写入 flag"时：
 

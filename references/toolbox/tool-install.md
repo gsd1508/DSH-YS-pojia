@@ -207,6 +207,6 @@ scan_strings --path test.bin --min 4
 | Ghidra | 12.1.2 | E:/ghidra/ghidra_12.1.2_PUBLIC/ | 可用 |
 | radare2 | 6.1.8 | scoop/apps/radare2/current/ | 可用 |
 | Frida | 16.x | pip | 可用 |
-| jadx | 1.5.5 | scoop/apps/jadx/current/ | 可用 |
+| jadx | 1.5.6 | scoop/apps/jadx/current/ | 可用 |
 | ... | ... | ... | ... |
 ```
