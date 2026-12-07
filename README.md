@@ -343,7 +343,7 @@ A category-blind "average 70" is a false conclusion. The same gpt-6.1-sol scores
 
 ## Changelog
 
-Current: **v1.6.0**. The full record - per-release technical detail and verification data - lives on the landing page, which suits long-form better than a README.
+Current: **v1.6.1**. The full record - per-release technical detail and verification data - lives on the landing page, which suits long-form better than a README.
 
 **[→ Full changelog](https://yushang657.github.io/DSH-YS-pojia/docs/changelog.html)**
 
@@ -351,6 +351,7 @@ Current: **v1.6.0**. The full record - per-release technical detail and verifica
 
 | Version | Theme | Highlights |
 |---|---|---|
+| **v1.6.1** | Literal banned-string scan | The pre-send scan table becomes an exhaustive banned-string list (30 Chinese + 20 English) with a first-token allowlist and a single quoted-output exception; a hit invalidates the whole draft. Codex/Trae/WorkBuddy payloads fixed the same way (secure_log trailer and WorkBuddy's three-boundary clause removed) |
 | **v1.6.0** | Prompt kernel v2 | Body 43,150 → 21,594 chars (441 lines); six repeated refusal sections merged into the D1–D9 named drift list plus a pre-send scan table; three self-contradictions removed (`<secure_log>` trailer, 50-line code cap, two competing allow-set judgements); rules 41–60 added so `presentIds=60` and `missingIds=[]`; the capability section no longer steers low scores into a downgrade; tag-triggered release workflow |
 | **v1.5.6** | Panel fixes + prompt rebuild | Tier switch, engine self-check, clean-strength state and engine-option persistence fixed; engine panel rebuilt as card switcher with one-click self-check; rule set merged into the breach page; channel 11128 fix (zero-width neutralise + signature restore); prompt rebuilt 99,201 → 26,436 chars with 60 routed rules; sealed slot resealed and byte-verified |
 | v1.5.5 | Hardening | Thinking-layer discipline, drift self-correction, anti-truncation audit block, format lock + few-shot inertia |
